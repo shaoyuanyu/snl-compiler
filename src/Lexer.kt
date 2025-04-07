@@ -1,10 +1,15 @@
 class Lexer(private val input: String) {
     private var pos = 0
     private var currentChar: Char? = if (input.isNotEmpty()) input[0] else null
+    var lineNum = 1
 
     private fun advance() {
         pos++
         currentChar = if (pos < input.length) input[pos] else null
+
+        if (currentChar != null && currentChar == '\n') {
+            lineNum++
+        }
     }
 
     private fun skipWhitespace() {

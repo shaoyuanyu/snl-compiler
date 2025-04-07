@@ -6,7 +6,7 @@ class Parser(private val lexer: Lexer) {
             println(currentToken)
             currentToken = lexer.nextToken()
         } else {
-            error("Expected $type, found ${currentToken.type}")
+            error("[line ${lexer.lineNum}]: Expected $type, found ${currentToken.type}")
         }
     }
 
@@ -408,6 +408,6 @@ class Parser(private val lexer: Lexer) {
     }
 
     private fun error(msg: String): Nothing {
-        throw RuntimeException("Syntax error: $msg")
+        throw RuntimeException(msg)
     }
 }

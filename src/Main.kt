@@ -26,7 +26,19 @@ fun main() {
         end
         
         begin
-            read(num)
+            read(num);
+            i:=1;
+            while i<(num+1) do
+                read(j);
+                a[i]:=j;
+                i:=i+1
+            endwh;
+            q(num);
+            i:=1;
+            while i<(num+1) do
+                write(a[i]);
+                i:=i+1
+            endwh
         end
     """.uppercase().trimIndent()
 
@@ -34,10 +46,12 @@ fun main() {
 
     val parser = Parser(lexer)
 
-    try {
-        parser.parse()
-        println("Parsing completed successfully!")
-    } catch (e: Exception) {
-        println("Parsing failed: ${e.message}")
-    }
+    parser.parse()
+
+//    try {
+//        parser.parse()
+//        println("Parsing completed successfully!")
+//    } catch (e: Exception) {
+//        println("Parsing failed: ${e.message}")
+//    }
 }
