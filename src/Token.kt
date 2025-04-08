@@ -1,3 +1,3 @@
-class Token(val type: TokenType, private val value: String) {
+class Token(val type: TokenType, val value: String) {
     override fun toString(): String = "Token($type, '$value')"
 }
