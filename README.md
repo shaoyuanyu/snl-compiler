@@ -311,6 +311,7 @@ BEGIN
     d.field2 := d.field2 - 1
   ENDWH;
   
+  READ(a);
   WRITE(e);
   RETURN(e + a)
 END
