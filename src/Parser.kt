@@ -343,188 +343,280 @@ class Parser(private val lexer: Lexer) {
     // 主程序体
     private fun parseProgramBody(): ASTreeNode {
         eat(TokenType.BEGIN)
-        parseStmList()
+        val stmList = parseStmList()
         eat(TokenType.END)
 
-        return ASTreeNode(StmListNode)
+        return ASTreeNode(StmListNode).apply { children = stmList }
     }
 
     // 语句序列
-    private fun parseStmList() {
-        parseStm()
-        parseStmMore()
+    private fun parseStmList(): List<ASTreeNode> {
+        val stm = parseStm()
+        val more = parseStmMore()
+
+        return listOf(stm) + more
     }
-    private fun parseStmMore() {
-        if (currentToken.type == TokenType.SEMI) {
+    private fun parseStmMore(): List<ASTreeNode> {
+        return if (currentToken.type == TokenType.SEMI) {
             eat(TokenType.SEMI)
             parseStmList()
+        } else {
+            emptyList()
         }
     }
 
     // 语句
-    private fun parseStm() {
-        when (currentToken.type) {
+    private fun parseStm(): ASTreeNode {
+        return when (currentToken.type) {
             TokenType.IF -> parseConditionalStm()
             TokenType.WHILE -> parseLoopStm()
             TokenType.READ -> parseInputStm()
             TokenType.WRITE -> parseOutputStm()
             TokenType.RETURN -> parseReturnStm()
             TokenType.ID -> {
-                eat(TokenType.ID)
-                parseAssCall()
+                val id = parseVariable()
+                val assCall = parseAssCall()
+
+                assCall.apply { this.children = listOf(id) + this.children }
             }
             else -> error("[line ${lexer.currentLineNum}] Unexpected statement: ${currentToken.type}")
         }
     }
-    private fun parseAssCall() {
-        when (currentToken.type) {
+    private fun parseAssCall(): ASTreeNode {
+        return when (currentToken.type) {
             TokenType.LPAREN -> parseCallStmRest()
             else -> parseAssignmentRest()
         }
     }
 
     // 赋值语句
-    private fun parseAssignmentRest() {
-        parseVariableMore()
+    private fun parseAssignmentRest(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.ASSIGN)
-        parseExp()
+        val exp = parseExp()
+
+        return ASTreeNode(AssignNode(lineNum = line)).apply { children = exp }
     }
 
     // 条件语句
-    private fun parseConditionalStm() {
+    private fun parseConditionalStm(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.IF)
-        parseRelExp()
+        val relExp = parseRelExp()
         eat(TokenType.THEN)
-        parseStmList()
+        val stmListThen = parseStmList()
         eat(TokenType.ELSE)
-        parseStmList()
+        val stmListElse = parseStmList()
         eat(TokenType.FI)
+
+        return ASTreeNode(IfNode(lineNum = line)).apply { children = relExp + ASTreeNode(StmListNode).apply { children = stmListThen } + ASTreeNode(StmListNode).apply { children = stmListElse } }
     }
 
     // 循环语句
-    private fun parseLoopStm() {
+    private fun parseLoopStm(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.WHILE)
-        parseRelExp()
+        val relExp = parseRelExp()
         eat(TokenType.DO)
-        parseStmList()
+        val stmList = parseStmList()
         eat(TokenType.ENDWH)
+
+        // tbc
+        return ASTreeNode(WhileNode(lineNum = line)).apply { children = relExp + ASTreeNode(StmListNode).apply { children = stmList } }
     }
 
     // 输入语句
-    private fun parseInputStm() {
+    private fun parseInputStm(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.READ)
         eat(TokenType.LPAREN)
+        val id = currentToken.value
         eat(TokenType.ID)
         eat(TokenType.RPAREN)
+
+        // tbc
+        return ASTreeNode(ReadNode(lineNum = line)).apply { children = listOf(ASTreeNode(IdentifierNode(lineNum = line, identifier = id))) }
     }
 
     // 输出语句
-    private fun parseOutputStm() {
+    private fun parseOutputStm(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.WRITE)
         eat(TokenType.LPAREN)
-        parseExp()
+        val exp = parseExp()
         eat(TokenType.RPAREN)
+
+        // tbc
+        return ASTreeNode(WriteNode(lineNum = line)).apply { children = exp }
     }
 
     // 返回语句
-    private fun parseReturnStm() {
+    private fun parseReturnStm(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.RETURN)
         eat(TokenType.LPAREN)
-        parseExp()
+        val exp = parseExp()
         eat(TokenType.RPAREN)
+
+        return ASTreeNode(ReturnNode(lineNum = line)).apply { children = exp }
     }
 
     // 过程调用语句
-    private fun parseCallStmRest() {
+    private fun parseCallStmRest(): ASTreeNode {
+        val line = lexer.currentLineNum
+
         eat(TokenType.LPAREN)
-        parseActParamList()
+        val paramList = parseActParamList()
         eat(TokenType.RPAREN)
+
+        return ASTreeNode(CallNode(lineNum = line)).apply { children = paramList }
     }
-    private fun parseActParamList() {
-        if (currentToken.type != TokenType.RPAREN) {
-            parseExp()
-            parseActParamMore()
+    private fun parseActParamList(): List<ASTreeNode> {
+        return if (currentToken.type != TokenType.RPAREN) {
+            val exp = parseExp()
+            val more = parseActParamMore()
+
+            exp + more
+        } else {
+            emptyList()
         }
     }
-    private fun parseActParamMore() {
-        if (currentToken.type == TokenType.COMMA) {
+    private fun parseActParamMore(): List<ASTreeNode> {
+        return if (currentToken.type == TokenType.COMMA) {
             eat(TokenType.COMMA)
             parseActParamList()
+        } else {
+            emptyList()
         }
     }
 
     // 条件表达式
-    private fun parseRelExp() {
-        parseExp()
-        if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
+    private fun parseRelExp(): List<ASTreeNode> {
+        val exp = parseExp()
+        return exp + if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
+            val line = lexer.currentLineNum
+            val op = currentToken.value
+
             eat(currentToken.type)
-            parseExp()
+
+            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseExp()
+        } else {
+            emptyList()
         }
     }
 
     // 算术表达式
-    private fun parseExp() {
-        parseTerm()
-        parseOtherTerm()
+    private fun parseExp(): List<ASTreeNode> {
+        val term = parseTerm()
+        val other = parseOtherTerm()
+
+        return term + other
     }
-    private fun parseOtherTerm() {
-        if (currentToken.type in listOf(TokenType.PLUS, TokenType.MINUS)) {
+    private fun parseOtherTerm(): List<ASTreeNode> {
+        return if (currentToken.type in listOf(TokenType.PLUS, TokenType.MINUS)) {
+            val line = lexer.currentLineNum
+            val op = currentToken.value
+
             eat(currentToken.type)
-            parseExp()
+
+            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseExp()
+        } else {
+            emptyList()
         }
     }
 
     // 项
-    private fun parseTerm() {
-        parseFactor()
-        parseOtherFactor()
+    private fun parseTerm(): List<ASTreeNode> {
+        val factor = parseFactor()
+        val other = parseOtherFactor()
+
+        return factor + other
     }
-    private fun parseOtherFactor() {
-        if (currentToken.type in listOf(TokenType.MULT, TokenType.DIV)) {
+    private fun parseOtherFactor(): List<ASTreeNode> {
+        return if (currentToken.type in listOf(TokenType.MULT, TokenType.DIV)) {
+            val line = lexer.currentLineNum
+            val op = currentToken.value
+
             eat(currentToken.type)
-            parseTerm()
+
+            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseTerm()
+        } else {
+            emptyList()
         }
     }
 
     // 因子
-    private fun parseFactor() {
-        when (currentToken.type) {
+    private fun parseFactor(): List<ASTreeNode> {
+        return when (currentToken.type) {
             TokenType.LPAREN -> {
                 eat(TokenType.LPAREN)
-                parseExp()
+                val exp = parseExp()
                 eat(TokenType.RPAREN)
+
+                exp
             }
-            TokenType.INTC -> eat(TokenType.INTC)
-            else -> parseVariable()
+            TokenType.INTC -> {
+                val line = lexer.currentLineNum
+                val value = currentToken.value
+
+                eat(TokenType.INTC)
+
+                listOf(ASTreeNode(ConstantNode(lineNum = line, constant = value)))
+            }
+            else -> listOf(parseVariable())
         }
     }
-    private fun parseVariable() {
+    private fun parseVariable(): ASTreeNode {
+        val line = lexer.currentLineNum
+        val id = currentToken.value
+
         eat(TokenType.ID)
-        parseVariableMore()
+        val children = parseVariableMore()
+
+        return ASTreeNode(IdentifierNode(lineNum = line, identifier = id)).apply { this.children = children }
     }
-    private fun parseVariableMore() {
-        when (currentToken.type) {
+    private fun parseVariableMore(): List<ASTreeNode> {
+        return when (currentToken.type) {
             TokenType.LBRACKET -> {
                 eat(TokenType.LBRACKET)
-                parseExp()
+                val exp = parseExp()
                 eat(TokenType.RBRACKET)
+
+                exp
             }
             TokenType.DOT -> {
                 eat(TokenType.DOT)
-                parseFieldVar()
+                val fieldVar = parseFieldVar()
+
+                fieldVar
             }
-            else -> {}
+            else -> emptyList()
         }
     }
-    private fun parseFieldVar() {
+    private fun parseFieldVar(): List<ASTreeNode> {
+        val line = lexer.currentLineNum
+        val id = currentToken.value
+
         eat(TokenType.ID)
-        parseFieldVarMore()
+        val children = parseFieldVarMore()
+
+        return listOf(ASTreeNode(IdentifierNode(lineNum = line, identifier = id)).apply { this.children = children })
     }
-    private fun parseFieldVarMore() {
-        if (currentToken.type == TokenType.LBRACKET) {
+    private fun parseFieldVarMore(): List<ASTreeNode> {
+        return if (currentToken.type == TokenType.LBRACKET) {
             eat(TokenType.LBRACKET)
-            parseExp()
+            val exp = parseExp()
             eat(TokenType.RBRACKET)
+
+            exp
+        } else {
+            emptyList()
         }
     }
 }
