@@ -53,13 +53,20 @@ class SemanticAnalyzer {
             is VarDeclareNode -> processVarDeclaration(node)
             is ProcDeclareNode -> processProcedure(node)
             is StmListNode -> processStmList(node)
-            is IfNode -> checkConditional(node)
-            is WhileNode -> checkLoop(node)
+            is IfNode -> {
+//                checkConditional(node)
+                node.children.forEach { processNode(it) }
+            }
+            is WhileNode -> {
+//                checkLoop(node)
+                node.children.forEach { processNode(it) }
+            }
             is AssignNode -> checkAssignment(node)
+            is OperatorNode -> checkOperator(node.data.operator, node.children)
             is CallNode -> checkCall(node)
-//            is ReadNode -> checkRead(node)
-//            is WriteNode -> checkWrite(node)
-//            is ReturnNode -> checkReturn(node)
+            is ReadNode -> checkRead(node)
+            is WriteNode -> checkWrite(node)
+            is ReturnNode -> checkReturn(node)
             else -> node.children.forEach { processNode(it) }
         }
 
@@ -204,8 +211,8 @@ class SemanticAnalyzer {
                 currentScope.add(SymbolEntry(varName, SymbolKind.VARIABLE, varType))
             }
 
-        println("[Symbol Table Of Current Scope]")
-        println(currentScope)
+//        println("[Symbol Table Of Current Scope]")
+//        println(currentScope)
     }
 
     private fun resolveType(node: ASTreeNode): Type {
@@ -309,15 +316,8 @@ class SemanticAnalyzer {
     }
 
     private fun processStmList(node: ASTreeNode) {
-        node.children.forEach { processStm(it) }
-    }
-    private fun processStm(node: ASTreeNode) {
-        when (node.data) {
-            is IfNode -> checkConditional(node)
-            is WhileNode -> checkLoop(node)
-            is AssignNode -> checkAssignment(node)
-            is CallNode -> checkCall(node)
-            else -> node.children.forEach { processNode(it) }
+        node.children.forEach {
+            processNode(it)
         }
     }
 
@@ -387,7 +387,7 @@ class SemanticAnalyzer {
         }
     }
     private fun resolveExprType(node: ASTreeNode): Type {
-        println("[debug] resolveExprType:\n${node.toTreeString()}")
+//        println("[debug] resolveExprType:\n${node.toTreeString()}")
 
         return when (val data = node.data) {
             is ConstantNode -> when (data.constant.toIntOrNull()) {
@@ -400,12 +400,16 @@ class SemanticAnalyzer {
                 when (entry?.type) {
                     is Type.ArrayType -> entry.type.elementType
                     is Type.RecordType -> {
-                        val fieldItemName = (node.children.first().data as IdentifierNode).identifier
+                        if (node.children.isNotEmpty()) {
+                            val fieldItemName = (node.children.first().data as IdentifierNode).identifier
 
-                        when (entry.type.fields.lookup(fieldItemName)?.type) {
-                            is Type.ArrayType -> (entry.type.fields.lookup(fieldItemName)!!.type as Type.ArrayType).elementType
-                            null -> Type.ErrorType
-                            else -> entry.type.fields.lookup(fieldItemName)!!.type!!
+                            when (entry.type.fields.lookup(fieldItemName)?.type) {
+                                is Type.ArrayType -> (entry.type.fields.lookup(fieldItemName)!!.type as Type.ArrayType).elementType
+                                null -> Type.ErrorType
+                                else -> entry.type.fields.lookup(fieldItemName)!!.type!!
+                            }
+                        } else {
+                            entry.type
                         }
                     }
                     null -> Type.ErrorType
@@ -420,7 +424,7 @@ class SemanticAnalyzer {
     }
     private fun checkOperator(op: String, operands: List<ASTreeNode>): Type {
         val (t1, t2) = operands.map { resolveExprType(it) }
-        println("[debug] check op: $t1, $t2")
+//        println("[debug] check op: $t1, $t2")
 
         return when (op) {
             "+", "-", "*", "/" -> {
@@ -473,6 +477,18 @@ class SemanticAnalyzer {
             node.children.any { it.data is OperatorNode } -> false
             else -> node.children.any { isValidLValue(it) }
         }
+    }
+
+    private fun checkRead(node: ASTreeNode) {
+        println("[debug] check read:\n${node.toTreeString()}")
+    }
+
+    private fun checkWrite(node: ASTreeNode) {
+        println("[debug] check write:\n${node.toTreeString()}")
+    }
+
+    private fun checkReturn(node: ASTreeNode) {
+        println("[debug] check return:\n${node.toTreeString()}")
     }
 }
 
