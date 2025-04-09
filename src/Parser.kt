@@ -96,7 +96,7 @@ class Parser(private val lexer: Lexer) {
         val more = parseTypeDecMore()
 
         // test
-        return listOf(ASTreeNode(TypeDeclareNode).apply { children = listOf(typeName) + id }) + more
+        return listOf(ASTreeNode(TypeDeclareNode).apply { children = listOf(id, typeName) }) + more
     }
     // TypeDecMore ::= ε | TypeDecList
     private fun parseTypeDecMore(): List<ASTreeNode> {
@@ -161,54 +161,84 @@ class Parser(private val lexer: Lexer) {
 
         eat(TokenType.ARRAY)
         eat(TokenType.LBRACKET)
-        parseLow()
+        val low = parseLow()
         eat(TokenType.DOTDOT)
-        parseTop()
+        val top = parseTop()
         eat(TokenType.RBRACKET)
         eat(TokenType.OF)
-        parseBaseType()
+        val type = parseBaseType()
 
-        return ASTreeNode(ArrayDecNode(lineNum = line))
+        return ASTreeNode(ArrayDecNode(lineNum = line)).apply { children = listOf(low, top, type) }
     }
-    private fun parseLow() = eat(TokenType.INTC)
-    private fun parseTop() = eat(TokenType.INTC)
+    private fun parseLow(): ASTreeNode {
+        val line = lexer.currentLineNum
+        val value = currentToken.value
+
+        eat(TokenType.INTC)
+
+        return ASTreeNode(ConstantNode(lineNum = line, constant = value))
+    }
+    private fun parseTop(): ASTreeNode {
+        val line = lexer.currentLineNum
+        val value = currentToken.value
+
+        eat(TokenType.INTC)
+
+        return ASTreeNode(ConstantNode(lineNum = line, constant = value))
+    }
+    // RecType ::= RECORD FieldDecList END
     private fun parseRecType(): ASTreeNode {
         val line = lexer.currentLineNum
 
         eat(TokenType.RECORD)
-        parseFieldDecList()
+        val fieldDecList = parseFieldDecList()
         eat(TokenType.END)
 
-        return ASTreeNode(RecordDecNode(lineNum = line))
+        return ASTreeNode(RecordDecNode(lineNum = line)).apply { children = fieldDecList }
     }
-    private fun parseFieldDecList() {
-        when (currentToken.type) {
+    private fun parseFieldDecList(): List<ASTreeNode> {
+        val dec = when (currentToken.type) {
             TokenType.INTEGER, TokenType.CHAR -> {
-                parseBaseType()
-                parseIdList()
+                val type = parseBaseType()
+                val idList = parseIdList()
+
+                type.apply { children = idList }
             }
             TokenType.ARRAY -> {
-                parseArrayType()
-                parseIdList()
+                val type = parseArrayType()
+                val idList = parseIdList()
+
+                type.apply { children += idList }
             }
             else -> error("[line ${lexer.currentLineNum}] Expected field declaration INTEGER, CHAR or ARRAY, but found ${currentToken.type}")
         }
         eat(TokenType.SEMI)
-        parseFieldDecMore()
+        val more = parseFieldDecMore()
+
+        return listOf(dec) + more
     }
-    private fun parseFieldDecMore() {
-        if (currentToken.type in listOf(TokenType.INTEGER, TokenType.CHAR, TokenType.ARRAY)) {
+    private fun parseFieldDecMore(): List<ASTreeNode> {
+        return if (currentToken.type in listOf(TokenType.INTEGER, TokenType.CHAR, TokenType.ARRAY)) {
             parseFieldDecList()
+        } else {
+            emptyList()
         }
     }
-    private fun parseIdList() {
+    private fun parseIdList(): List<ASTreeNode> {
+        val line = lexer.currentLineNum
+        val id = currentToken.value
+
         eat(TokenType.ID)
-        parseIdMore()
+        val more = parseIdMore()
+
+        return listOf(ASTreeNode(IdentifierNode(lineNum = line, identifier = id))) + more
     }
-    private fun parseIdMore() {
-        if (currentToken.type == TokenType.COMMA) {
+    private fun parseIdMore(): List<ASTreeNode> {
+        return if (currentToken.type == TokenType.COMMA) {
             eat(TokenType.COMMA)
             parseIdList()
+        } else {
+            emptyList()
         }
     }
 
