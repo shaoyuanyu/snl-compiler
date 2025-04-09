@@ -447,7 +447,7 @@ class Parser(private val lexer: Lexer) {
         val stmListElse = parseStmList()
         eat(TokenType.FI)
 
-        return ASTreeNode(IfNode(lineNum = line)).apply { children = relExp + ASTreeNode(StmListNode).apply { children = stmListThen } + ASTreeNode(StmListNode).apply { children = stmListElse } }
+        return ASTreeNode(IfNode(lineNum = line)).apply { children = listOf(relExp) + ASTreeNode(StmListNode).apply { children = stmListThen } + ASTreeNode(StmListNode).apply { children = stmListElse } }
     }
 
     // 循环语句
@@ -461,7 +461,7 @@ class Parser(private val lexer: Lexer) {
         eat(TokenType.ENDWH)
 
         // tbc
-        return ASTreeNode(WhileNode(lineNum = line)).apply { children = relExp + ASTreeNode(StmListNode).apply { children = stmList } }
+        return ASTreeNode(WhileNode(lineNum = line)).apply { children = listOf(relExp) + ASTreeNode(StmListNode).apply { children = stmList } }
     }
 
     // 输入语句
@@ -533,17 +533,17 @@ class Parser(private val lexer: Lexer) {
     }
 
     // 条件表达式
-    private fun parseRelExp(): List<ASTreeNode> {
+    private fun parseRelExp(): ASTreeNode {
         val exp = parseExp()
-        return listOf(exp) + if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
+        return if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
             val line = lexer.currentLineNum
             val op = currentToken.value
 
             eat(currentToken.type)
 
-            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseExp()
+            ASTreeNode(OperatorNode(lineNum = line, operator = op)).apply { children = listOf(exp, parseExp()) }
         } else {
-            emptyList()
+            exp
         }
     }
 
