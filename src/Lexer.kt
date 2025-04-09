@@ -1,3 +1,6 @@
+import token.Token
+import token.TokenType
+
 class Lexer(private val input: String) {
     private var pos = 0
     private var currentChar: Char? = if (input.isNotEmpty()) input[0] else null

@@ -1,3 +1,5 @@
+package token
+
 enum class TokenType {
     // Keywords
     PROGRAM, TYPE, VAR, PROCEDURE, BEGIN, END, INTEGER, CHAR, ARRAY, OF, RECORD,
@@ -5,7 +7,7 @@ enum class TokenType {
     // Operators
     ASSIGN, LT, EQ, PLUS, MINUS, MULT, DIV,
     // Symbols
-    LBRACKET, RBRACKET, DOTDOT, DOT, COMMA, SEMI, COLON, LPAREN, RPAREN,
+    LBRACKET, RBRACKET, DOTDOT, DOT, COMMA, SEMI, LPAREN, RPAREN,
     // Literals and identifiers
     ID, INTC,
     // End of file

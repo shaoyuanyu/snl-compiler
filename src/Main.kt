@@ -1,7 +1,7 @@
 fun main() {
     val input = """
         PROGRAM TestProgram
-
+        
         TYPE
           MyArray = ARRAY [1..10] OF INTEGER;
           MyRec = RECORD
@@ -13,7 +13,7 @@ fun main() {
             ARRAY [1..3] OF INTEGER arr;
             CHAR ch;
           END;
-
+        
         VAR
           INTEGER a, b;
           MyArray c;
@@ -21,7 +21,7 @@ fun main() {
           IntAlias e;
           RecWithArray f;
           CHAR g, h;
-
+        
         PROCEDURE Proc1(VAR INTEGER x; CHAR y; INTEGER z);
           TYPE
             LocalArray = ARRAY [0..5] OF CHAR;
@@ -39,7 +39,7 @@ fun main() {
             m := 5;
             n := m * 2
           END
-
+        
         PROCEDURE Proc2(RecWithArray param1; VAR MyRec param2);
           BEGIN
             param1.arr[2] := 5 * (3 + 2);
@@ -47,12 +47,12 @@ fun main() {
             WRITE(param1.arr[2]);
             WRITE(param2.field1)
           END
-
+        
         PROCEDURE Proc3();
           BEGIN
             WRITE(a)
           END
-
+        
         BEGIN
           a := 10;
           b := a * 2;
