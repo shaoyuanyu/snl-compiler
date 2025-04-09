@@ -340,7 +340,11 @@ class Parser(private val lexer: Lexer) {
         val typeName = parseTypeName()
         val children = parseFormList()
 
-        typeName.children = children
+        var node = typeName
+        while (node.children.isNotEmpty()) {
+            node = node.children.first()
+        }
+        node.children = children
 
         return if (isVar) {
             ASTreeNode(VarDeclareNode).apply { this.children = listOf(typeName) }
