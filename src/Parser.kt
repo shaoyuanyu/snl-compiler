@@ -122,10 +122,11 @@ class Parser(private val lexer: Lexer) {
             TokenType.ARRAY, TokenType.RECORD -> parseStructureType()
             TokenType.ID -> {
                 val line = lexer.currentLineNum
+                val id = currentToken.value
 
                 eat(TokenType.ID)
 
-                ASTreeNode(IdentifierDecNode(lineNum = line))
+                ASTreeNode(IdentifierDecNode(lineNum = line)).apply { children = listOf(ASTreeNode(IdentifierNode(lineNum = line, identifier = id))) }
             }
             else -> error("[line ${lexer.currentLineNum}] Unexpected type name: ${currentToken.type}")
         }
