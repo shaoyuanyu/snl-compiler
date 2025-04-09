@@ -323,12 +323,16 @@ class SemanticAnalyzer {
 
     private fun checkConditional(node: ASTreeNode) {
         println("[debug] check condition:\n${node.toTreeString()}\n")
-        //TODO
+        val conditionNode = node.children.first()
+        val op = (conditionNode.data as OperatorNode).operator
+        checkOperator(op, conditionNode.children)
     }
 
     private fun checkLoop(node: ASTreeNode) {
         println("[debug] check loop:\n${node.toTreeString()}\n")
-        // TODO
+        val conditionNode = node.children.first()
+        val op = (conditionNode.data as OperatorNode).operator
+        checkOperator(op, conditionNode.children)
     }
 
     private fun checkAssignment(node: ASTreeNode) {
@@ -336,16 +340,6 @@ class SemanticAnalyzer {
 
 
         val targetType = resolveLValueType(node.children.first())
-//        var exprType: Type? = null
-//        for (exprNode in node.children.drop(1)) {
-//            val currentExprNodeType = resolveExprType(exprNode)
-//            if (exprType == null) {
-//                exprType = currentExprNodeType
-//            } else if (exprType != currentExprNodeType) {
-//                addError("不兼容的类型间非法运算", exprNode)
-//                return
-//            }
-//        }
         val exprType = resolveExprType(node.children[1])
 
 //        println("[debug] targetType:$targetType exprType:$exprType")
