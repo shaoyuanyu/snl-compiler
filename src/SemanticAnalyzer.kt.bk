@@ -1,0 +1,235 @@
+import ast.*
+import symbol.*
+import type.*
+
+class SemanticAnalyzer {
+    private val scopeStack = mutableListOf<SymbolTable>()
+    private var currentScope: SymbolTable? = null
+    private val errors = mutableListOf<String>()
+
+    fun analyze(astRoot: ASTreeNode) {
+        enterScope()
+        processNode(astRoot)
+        exitScope()
+        reportErrors()
+    }
+
+    private fun enterScope() {
+        currentScope = SymbolTable(currentScope)
+        scopeStack.add(currentScope!!)
+    }
+
+    private fun exitScope() {
+        scopeStack.removeLast()
+        currentScope = scopeStack.lastOrNull()
+    }
+
+    private fun processNode(node: ASTreeNode) {
+        when (node.data) {
+            is RootNode -> node.children.forEach { processNode(it) }
+            is ProgramHeadNode -> processProgramHead(node)
+            is DeclarePartNode -> processDeclarePart(node)
+            is TypeDeclareNode -> processTypeDeclaration(node)
+            is VarDeclareNode -> processVarDeclaration(node)
+            is ProcDeclareNode -> processProcedure(node)
+            is StmListNode -> processStmList(node)
+            else -> node.children.forEach { processNode(it) }
+        }
+    }
+
+    private fun processTypeDeclaration(node: ASTreeNode) {
+        val typeNameNode = node.children.find { it.data is IdentifierNode }
+        val typeDefNode = node.children.find { it.data !is IdentifierNode }
+
+        val typeName = (typeNameNode?.data as? IdentifierNode)?.identifier ?: run {
+            addError("Missing type name in declaration")
+            return
+        }
+
+        val type = when (typeDefNode?.data) {
+            is ArrayDecNode -> resolveArrayType(typeDefNode)
+            is RecordDecNode -> resolveRecordType(typeDefNode)
+            is IntegerDecNode -> Type.IntegerType
+            is CharDecNode -> Type.CharType
+            is IdentifierDecNode -> resolveAlias(typeDefNode)
+            else -> {
+                addError("Invalid type definition for $typeName")
+                return
+            }
+        }
+
+        currentScope?.add(SymbolEntry(typeName, SymbolKind.TYPE, type))
+    }
+
+    private fun resolveArrayType(node: ASTreeNode): Type {
+        val (low, high) = node.children
+            .filterIsInstance<ConstantNode>()
+            .take(2)
+            .map { it.constant.toInt() }
+        val elementType = resolveType(node.children.last())
+        return Type.ArrayType(elementType, low, high)
+    }
+
+    private fun resolveRecordType(node: ASTreeNode): Type {
+        enterScope()
+        node.children.filterIsInstance<FieldDecList>().forEach { processFieldDec(it) }
+        val fields = currentScope!!
+        exitScope()
+        return Type.RecordType(fields)
+    }
+
+    private fun processFieldDec(node: ASTreeNode) {
+        val baseType = resolveType(node.children.first())
+        node.children
+            .filterIsInstance<IdentifierNode>()
+            .forEach { idNode ->
+                currentScope?.add(SymbolEntry(idNode.identifier, SymbolKind.FIELD, baseType))
+            }
+    }
+
+    private fun resolveAlias(node: ASTreeNode): Type {
+        val typeName = (node.children.first().data as IdentifierNode).identifier
+        val entry = currentScope?.lookup(typeName) ?: run {
+            addError("Undefined type alias: $typeName")
+            return Type.IntegerType
+        }
+        return when (entry.type) {
+            is Type.AliasType -> resolveAlias(entry.type)
+            else -> entry.type ?: Type.IntegerType
+        }
+    }
+
+    private fun processVarDeclaration(node: ASTreeNode) {
+        val typeNode = node.children.first()
+        val varType = resolveType(typeNode)
+        node.children
+            .filterIsInstance<IdentifierNode>()
+            .forEach { idNode ->
+                currentScope?.add(SymbolEntry(idNode.identifier, SymbolKind.VARIABLE, varType))
+            }
+    }
+
+    private fun resolveType(node: ASTreeNode): Type {
+        return when (val data = node.data) {
+            is IntegerDecNode -> Type.IntegerType
+            is CharDecNode -> Type.CharType
+            is ArrayDecNode -> resolveArrayType(node)
+            is RecordDecNode -> resolveRecordType(node)
+            is IdentifierDecNode -> resolveAlias(node)
+            else -> Type.IntegerType
+        }
+    }
+
+    private fun processProcedure(node: ASTreeNode) {
+        val procName = (node.children.first().data as IdentifierNode).identifier
+        enterScope()
+
+        node.children
+            .filter { it.data is Param }
+            .forEach { processParam(it) }
+
+        val params = currentScope!!.symbols.values
+            .filter { it.kind == SymbolKind.PARAMETER }
+            .toList()
+
+        node.children
+            .filter { it.data is DeclarePartNode }
+            .forEach { processNode(it) }
+
+        node.children
+            .filter { it.data is StmListNode }
+            .forEach { processStmList(it) }
+
+        exitScope()
+
+        currentScope?.add(SymbolEntry(procName, SymbolKind.PROCEDURE, parameters = params))
+    }
+
+    private fun processParam(node: ASTreeNode) {
+        val isVar = node.children.any { it.data is VarDeclareNode }
+        val typeNode = node.children.find { it.data !is VarDeclareNode } ?: return
+        val paramType = resolveType(typeNode)
+
+        node.children
+            .filterIsInstance<IdentifierNode>()
+            .forEach { idNode ->
+                currentScope?.add(SymbolEntry(idNode.identifier, SymbolKind.PARAMETER, paramType, isVar))
+            }
+    }
+
+    private fun processStmList(node: ASTreeNode) {
+        node.children.forEach { processStm(it) }
+    }
+
+    private fun processStm(node: ASTreeNode) {
+        when (node.data) {
+            is AssignNode -> checkAssignment(node)
+            is CallNode -> checkCall(node)
+            is IfNode -> checkConditional(node)
+            is WhileNode -> checkLoop(node)
+            else -> node.children.forEach { processNode(it) }
+        }
+    }
+
+    private fun checkAssignment(node: ASTreeNode) {
+        val target = node.children.first()
+        val expr = node.children.last()
+        val targetType = resolveLValue(target)
+        val exprType = resolveType(expr)
+
+        if (targetType != exprType) {
+            addError("Type mismatch in assignment: ${targetType} vs ${exprType}")
+        }
+    }
+
+    private fun resolveLValue(node: ASTreeNode): Type {
+        return when {
+            node.children.isEmpty() -> (node.data as IdentifierNode).let {
+                currentScope?.lookup(it.identifier)?.type ?: Type.IntegerType
+            }
+            else -> resolveType(node)
+        }
+    }
+
+    private fun checkCall(node: ASTreeNode) {
+        val procName = (node.children.first().data as IdentifierNode).identifier
+        val procEntry = currentScope?.lookup(procName) ?: run {
+            addError("Undefined procedure: $procName")
+            return
+        }
+
+        val actualParams = node.children.drop(1)
+        val formalParams = procEntry.parameters
+
+        if (actualParams.size != formalParams.size) {
+            addError("Parameter count mismatch for $procName")
+            return
+        }
+
+        actualParams.zip(formalParams).forEach { (actual, formal) ->
+            val actualType = resolveType(actual)
+            if (actualType != formal.type) {
+                addError("Parameter type mismatch in $procName")
+            }
+            if (formal.isVar && !isValidLValue(actual)) {
+                addError("Var parameter must be assignable")
+            }
+        }
+    }
+
+    private fun isValidLValue(node: ASTreeNode): Boolean {
+        return node.data is IdentifierNode && node.children.isEmpty()
+    }
+
+    private fun reportErrors() {
+        if (errors.isNotEmpty()) {
+            throw SemanticError(errors.joinToString("\n"))
+        }
+    }
+
+    private fun addError(message: String) {
+        errors.add("Semantic error: $message")
+    }
+}
+
+class SemanticError(message: String) : RuntimeException(message)

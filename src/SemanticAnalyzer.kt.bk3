@@ -1,0 +1,286 @@
+package semantic
+
+import ast.*
+import symbol.*
+import type.*
+
+class SemanticAnalyzer {
+    private val globalScope = SymbolTable()
+    private var currentScope: SymbolTable = globalScope
+    private val errors = mutableListOf<String>()
+
+    fun analyze(astRoot: ASTreeNode) {
+        processNode(astRoot)
+        if (errors.isNotEmpty()) {
+            throw SemanticError(errors.joinToString("\n"))
+        }
+    }
+
+    private fun processNode(node: ASTreeNode) {
+        when (val data = node.data) {
+            is RootNode -> node.children.forEach { processNode(it) }
+            is ProgramHeadNode -> processProgramHead(node)
+            is DeclarePartNode -> processDeclarePart(node)
+            is TypeDeclareNode -> processTypeDeclaration(node)
+            is VarDeclareNode -> processVarDeclaration(node)
+            is ProcDeclareNode -> processProcedure(node)
+            is StmListNode -> processStmList(node)
+            is IfNode -> processConditionalStm(node)
+            is WhileNode -> processLoopStm(node)
+            is AssignNode -> checkAssignment(node)
+            is CallNode -> checkCall(node)
+            is ReadNode -> checkRead(node)
+            is WriteNode -> checkWrite(node)
+            is ReturnNode -> checkReturn(node)
+            else -> node.children.forEach { processNode(it) }
+        }
+    }
+
+    private fun processProgramHead(node: ASTreeNode) {
+        val programName = (node.children.firstOrNull()?.data as? IdentifierNode)?.identifier ?: ""
+        currentScope.add(SymbolEntry(programName, SymbolKind.PROCEDURE))
+    }
+
+    private fun processDeclarePart(node: ASTreeNode) {
+        node.children.forEach { processNode(it) }
+    }
+
+    private fun processTypeDeclaration(node: ASTreeNode) {
+        val typeNameNode = node.children.getOrNull(0) ?: return
+        val typeDefNode = node.children.getOrNull(1) ?: return
+
+        val typeName = (typeNameNode.data as? IdentifierNode)?.identifier ?: run {
+            addError("Missing type name", node)
+            return
+        }
+
+        val type = when (typeDefNode.data) {
+            is ArrayDecNode -> resolveArrayType(typeDefNode)
+            is RecordDecNode -> resolveRecordType(typeDefNode)
+            is IntegerDecNode -> Type.IntegerType
+            is CharDecNode -> Type.CharType
+            is IdentifierDecNode -> resolveType(typeDefNode)
+            else -> {
+                addError("Invalid type definition for $typeName", typeDefNode)
+                Type.ErrorType
+            }
+        }
+
+        currentScope.add(SymbolEntry(typeName, SymbolKind.TYPE, type))
+    }
+
+    private fun resolveArrayType(node: ASTreeNode): Type {
+        val constants = node.children
+            .filter { it.data is ConstantNode }
+            .take(2)
+            .mapNotNull { (it.data as? ConstantNode)?.constant?.toIntOrNull() }
+
+        if (constants.size < 2) {
+            addError("Invalid array bounds", node)
+            return Type.ErrorType
+        }
+
+        val (low, high) = constants
+        if (low > high) {
+            addError("Array bounds reversed: $low..$high", node)
+        }
+
+        val elementNode = node.children.lastOrNull() ?: run {
+            addError("Missing array element type", node)
+            return Type.ErrorType
+        }
+
+        return Type.ArrayType(resolveType(elementNode), low, high)
+    }
+
+    private fun resolveRecordType(node: ASTreeNode): Type {
+        val recordScope = SymbolTable(currentScope)
+        enterScope(recordScope)
+
+        node.children.filter { it.data is FieldDecList }
+            .forEach { processFieldDeclaration(it) }
+
+        exitScope()
+        return Type.RecordType(recordScope)
+    }
+
+    private fun processFieldDeclaration(node: ASTreeNode) {
+        val typeNode = node.children.firstOrNull() ?: return
+        val fieldType = resolveType(typeNode)
+
+        node.children
+            .filter { it.data is IdentifierNode }
+            .forEach { fieldNode ->
+                val fieldName = (fieldNode.data as IdentifierNode).identifier
+                currentScope.add(SymbolEntry(fieldName, SymbolKind.FIELD, fieldType))
+            }
+    }
+
+    private fun resolveType(node: ASTreeNode): Type {
+        return when (val data = node.data) {
+            is IntegerDecNode -> Type.IntegerType
+            is CharDecNode -> Type.CharType
+            is ArrayDecNode -> resolveArrayType(node)
+            is RecordDecNode -> resolveRecordType(node)
+            is IdentifierDecNode -> resolveTypeReference(node)
+            else -> Type.ErrorType
+        }
+    }
+
+    private fun resolveTypeReference(node: ASTreeNode): Type {
+        val typeName = node.children
+            .filterIsInstance<ASTreeNode>()
+            .firstOrNull()
+            ?.data
+            ?.let { it as? IdentifierNode }
+            ?.identifier
+            ?: run {
+                addError("Missing type reference", node)
+                return Type.ErrorType
+            }
+
+        return currentScope.lookup(typeName)?.let {
+            when (it.kind) {
+                SymbolKind.TYPE -> it.type ?: Type.ErrorType
+                else -> {
+                    addError("'$typeName' is not a type", node)
+                    Type.ErrorType
+                }
+            }
+        } ?: run {
+            addError("Undefined type: $typeName", node)
+            Type.ErrorType
+        }
+    }
+
+    private fun processVarDeclaration(node: ASTreeNode) {
+        val typeNode = node.children.firstOrNull() ?: run {
+            addError("Missing variable type", node)
+            return
+        }
+
+        val varType = resolveType(typeNode)
+
+        node.children
+            .filter { it.data is IdentifierNode }
+            .forEach { idNode ->
+                val varName = (idNode.data as IdentifierNode).identifier
+                currentScope.add(SymbolEntry(varName, SymbolKind.VARIABLE, varType))
+            }
+    }
+
+    private fun processProcedure(node: ASTreeNode) {
+        val procName = (node.children.firstOrNull()?.data as? IdentifierNode)?.identifier ?: run {
+            addError("Invalid procedure name", node)
+            return
+        }
+
+        val params = processParameters(node)
+        currentScope.add(SymbolEntry(procName, SymbolKind.PROCEDURE, parameters = params))
+
+        enterScope(SymbolTable(currentScope))
+        params.forEach { currentScope.add(it) }
+        node.children.forEach { processNode(it) }
+        exitScope()
+    }
+
+    private fun processParameters(node: ASTreeNode): List<SymbolEntry> {
+        return node.children
+            .filter { it.data is Param }
+            .flatMap { paramNode ->
+                val isVar = paramNode.children.any { it.data is VarDeclareNode }
+                val typeNode = paramNode.children.find { it.data !is VarDeclareNode } ?: return@flatMap emptyList()
+                val paramType = resolveType(typeNode)
+
+                paramNode.children
+                    .filter { it.data is IdentifierNode }
+                    .map { idNode ->
+                        SymbolEntry(
+                            (idNode.data as IdentifierNode).identifier,
+                            SymbolKind.PARAMETER,
+                            paramType,
+                            isVar
+                        )
+                    }
+            }
+    }
+
+    private fun checkAssignment(node: ASTreeNode) {
+        val (target, value) = node.children.take(2)
+        val targetType = resolveExpressionType(target)
+        val valueType = resolveExpressionType(value)
+
+        if (targetType != valueType) {
+            addError("Type mismatch: ${targetType.name} != ${valueType.name}", node)
+        }
+    }
+
+    private fun resolveExpressionType(node: ASTreeNode): Type {
+        return when (val data = node.data) {
+            is ConstantNode -> if (data.constant.toIntOrNull() != null) Type.IntegerType else Type.CharType
+            is IdentifierNode -> currentScope.lookup(data.identifier)?.type ?: Type.ErrorType
+            is OperatorNode -> checkOperator(data.operator, node.children)
+            else -> node.children.firstOrNull()?.let { resolveExpressionType(it) } ?: Type.ErrorType
+        }
+    }
+
+    private fun checkOperator(op: String, operands: List<ASTreeNode>): Type {
+        val operandTypes = operands.map { resolveExpressionType(it) }
+        return when (op) {
+            "+", "-", "*", "/" -> if (operandTypes.all { it == Type.IntegerType }) Type.IntegerType else Type.ErrorType
+            "<", "=" -> if (operandTypes.distinct().size == 1) Type.IntegerType else Type.ErrorType
+            else -> Type.ErrorType
+        }.also {
+            if (it == Type.ErrorType) {
+                addError("Invalid operator '$op' for types ${operandTypes.map { t -> t.name }}", operands.firstOrNull())
+            }
+        }
+    }
+
+    private fun checkCall(node: ASTreeNode) {
+        val (callee, args) = node.children.splitAt(1)
+        val procName = (callee.firstOrNull()?.data as? IdentifierNode)?.identifier ?: return
+
+        val proc = currentScope.lookup(procName) ?: run {
+            addError("Undefined procedure: $procName", node)
+            return
+        }
+
+        if (args.size != proc.parameters.size) {
+            addError("Parameter count mismatch for $procName (expected ${proc.parameters.size}, got ${args.size})", node)
+        }
+
+        args.zip(proc.parameters).forEach { (arg, param) ->
+            val argType = resolveExpressionType(arg)
+            if (argType != param.type) {
+                addError("Type mismatch for parameter '${param.name}': expected ${param.type.name}, got ${argType.name}", arg)
+            }
+            if (param.isVar && !isValidLValue(arg)) {
+                addError("VAR parameter must be assignable", arg)
+            }
+        }
+    }
+
+    private fun isValidLValue(node: ASTreeNode): Boolean {
+        return when {
+            node.data is IdentifierNode -> true
+            node.children.any { it.data is OperatorNode } -> false
+            else -> node.children.any { isValidLValue(it) }
+        }
+    }
+
+    private fun addError(message: String, node: ASTreeNode) {
+        val line = (node.data as? ASTNodeWithLine)?.lineNum ?: 0
+        errors.add("[Line $line] $message")
+    }
+
+    private fun enterScope(scope: SymbolTable = SymbolTable(currentScope)) {
+        currentScope = scope
+    }
+
+    private fun exitScope() {
+        currentScope = currentScope.parent ?: globalScope
+    }
+}
+
+class SemanticError(message: String) : RuntimeException(message)

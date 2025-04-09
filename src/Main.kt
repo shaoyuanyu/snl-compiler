@@ -1,3 +1,5 @@
+import ast.ASTreeNode
+
 fun main() {
     val input = """
         PROGRAM TestProgram
@@ -81,14 +83,37 @@ fun main() {
     """.uppercase().trimIndent()
 
     val lexer = Lexer(input)
-
     val parser = Parser(lexer)
 
-    try {
+    val astRoot = doParse(parser)
+
+    println("\n")
+
+    if (astRoot != null) {
+        doAnalyze(astRoot)
+    }
+}
+
+fun doParse(parser: Parser): ASTreeNode? {
+    return try {
         val astRoot = parser.parse()
-        println("\nParsing completed successfully!")
+        println()
         print(astRoot.toTreeString())
+
+        astRoot
     } catch (e: Exception) {
         println("\nParsing failed: ${e.message}")
+
+        null
+    }
+}
+
+fun doAnalyze(astRoot: ASTreeNode) {
+    val semanticAnalyzer = SemanticAnalyzer()
+    try {
+        semanticAnalyzer.analyze(astRoot)
+        println("\nSemantic analysis passed!")
+    } catch (e: SemanticError) {
+        println("\nSemantic errors:\n${e.message}")
     }
 }

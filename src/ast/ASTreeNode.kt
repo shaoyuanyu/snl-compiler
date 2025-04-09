@@ -1,6 +1,6 @@
 package ast
 
-class ASTreeNode(private val data: ASTNode) {
+class ASTreeNode(val data: ASTNode) {
     var children: List<ASTreeNode> = emptyList()
 
     fun toTreeString(): String {

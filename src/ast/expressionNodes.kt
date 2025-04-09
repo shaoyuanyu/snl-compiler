@@ -1,16 +1,16 @@
 package ast
 
 data class OperatorNode(
-    val lineNum: Int = 0,
+    override val lineNum: Int = 0,
     val operator: String,
-): ASTNode
+): ASTNode, ASTNodeWithLine
 
 data class ConstantNode(
-    val lineNum: Int = 0,
+    override val lineNum: Int = 0,
     val constant: String,
-): ASTNode
+): ASTNode, ASTNodeWithLine
 
 data class IdentifierNode(
-    val lineNum: Int = 0,
+    override val lineNum: Int = 0,
     val identifier: String,
-): ASTNode
+): ASTNode, ASTNodeWithLine
