@@ -432,7 +432,7 @@ class Parser(private val lexer: Lexer) {
         eat(TokenType.ASSIGN)
         val exp = parseExp()
 
-        return ASTreeNode(AssignNode(lineNum = line)).apply { children = exp }
+        return ASTreeNode(AssignNode(lineNum = line)).apply { children = listOf(exp) }
     }
 
     // 条件语句
@@ -488,7 +488,7 @@ class Parser(private val lexer: Lexer) {
         eat(TokenType.RPAREN)
 
         // tbc
-        return ASTreeNode(WriteNode(lineNum = line)).apply { children = exp }
+        return ASTreeNode(WriteNode(lineNum = line)).apply { children = listOf(exp) }
     }
 
     // 返回语句
@@ -500,7 +500,7 @@ class Parser(private val lexer: Lexer) {
         val exp = parseExp()
         eat(TokenType.RPAREN)
 
-        return ASTreeNode(ReturnNode(lineNum = line)).apply { children = exp }
+        return ASTreeNode(ReturnNode(lineNum = line)).apply { children = listOf(exp) }
     }
 
     // 过程调用语句
@@ -518,7 +518,7 @@ class Parser(private val lexer: Lexer) {
             val exp = parseExp()
             val more = parseActParamMore()
 
-            exp + more
+            listOf(exp) + more
         } else {
             emptyList()
         }
@@ -535,7 +535,7 @@ class Parser(private val lexer: Lexer) {
     // 条件表达式
     private fun parseRelExp(): List<ASTreeNode> {
         val exp = parseExp()
-        return exp + if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
+        return listOf(exp) + if (currentToken.type in listOf(TokenType.LT, TokenType.EQ)) {
             val line = lexer.currentLineNum
             val op = currentToken.value
 
@@ -548,47 +548,47 @@ class Parser(private val lexer: Lexer) {
     }
 
     // 算术表达式
-    private fun parseExp(): List<ASTreeNode> {
+    private fun parseExp(): ASTreeNode {
         val term = parseTerm()
-        val other = parseOtherTerm()
+        val right = parseOtherTerm()
 
-        return term + other
+        return right?.apply { children = listOf(term) + children } ?: term
     }
-    private fun parseOtherTerm(): List<ASTreeNode> {
+    private fun parseOtherTerm(): ASTreeNode? {
         return if (currentToken.type in listOf(TokenType.PLUS, TokenType.MINUS)) {
             val line = lexer.currentLineNum
             val op = currentToken.value
 
             eat(currentToken.type)
 
-            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseExp()
+            ASTreeNode(OperatorNode(lineNum = line, operator = op)).apply { children = listOf(parseExp()) }
         } else {
-            emptyList()
+            null
         }
     }
 
     // 项
-    private fun parseTerm(): List<ASTreeNode> {
+    private fun parseTerm(): ASTreeNode {
         val factor = parseFactor()
-        val other = parseOtherFactor()
+        val right = parseOtherFactor()
 
-        return factor + other
+        return right?.apply { children = listOf(factor) + children } ?: factor
     }
-    private fun parseOtherFactor(): List<ASTreeNode> {
+    private fun parseOtherFactor(): ASTreeNode? {
         return if (currentToken.type in listOf(TokenType.MULT, TokenType.DIV)) {
             val line = lexer.currentLineNum
             val op = currentToken.value
 
             eat(currentToken.type)
 
-            listOf(ASTreeNode(OperatorNode(lineNum = line, operator = op))) + parseTerm()
+            ASTreeNode(OperatorNode(lineNum = line, operator = op)).apply { children = listOf(parseTerm()) }
         } else {
-            emptyList()
+            null
         }
     }
 
     // 因子
-    private fun parseFactor(): List<ASTreeNode> {
+    private fun parseFactor(): ASTreeNode {
         return when (currentToken.type) {
             TokenType.LPAREN -> {
                 eat(TokenType.LPAREN)
@@ -603,9 +603,9 @@ class Parser(private val lexer: Lexer) {
 
                 eat(TokenType.INTC)
 
-                listOf(ASTreeNode(ConstantNode(lineNum = line, constant = value)))
+                ASTreeNode(ConstantNode(lineNum = line, constant = value))
             }
-            else -> listOf(parseVariable())
+            else -> parseVariable()
         }
     }
     private fun parseVariable(): ASTreeNode {
@@ -624,7 +624,7 @@ class Parser(private val lexer: Lexer) {
                 val exp = parseExp()
                 eat(TokenType.RBRACKET)
 
-                exp
+                listOf(exp)
             }
             TokenType.DOT -> {
                 eat(TokenType.DOT)
@@ -650,7 +650,7 @@ class Parser(private val lexer: Lexer) {
             val exp = parseExp()
             eat(TokenType.RBRACKET)
 
-            exp
+            listOf(exp)
         } else {
             emptyList()
         }
