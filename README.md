@@ -312,7 +312,7 @@ BEGIN
   ENDWH;
   
   READ(a);
-  WRITE(e);
+  WRITE(e + 10);
   RETURN(e + a)
 END
 ```
