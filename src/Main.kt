@@ -74,11 +74,11 @@ fun main() {
           
           WHILE 0 < d.field2 DO
             Proc3();
-            d.field2 := d.field2 - 1
+            d.field2 := d.field2 - 2
           ENDWH;
           
           READ(a);
-          WRITE(e);
+          WRITE(e + 10);
           RETURN(e + a)
         END
     """.uppercase().trimIndent()

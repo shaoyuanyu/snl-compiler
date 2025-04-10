@@ -53,16 +53,10 @@ class SemanticAnalyzer {
             is VarDeclareNode -> processVarDeclaration(node)
             is ProcDeclareNode -> processProcedure(node)
             is StmListNode -> processStmList(node)
-            is IfNode -> {
-//                checkConditional(node)
-                node.children.forEach { processNode(it) }
-            }
-            is WhileNode -> {
-//                checkLoop(node)
-                node.children.forEach { processNode(it) }
-            }
-            is AssignNode -> checkAssignment(node)
+            is IfNode -> node.children.forEach { processNode(it) }
+            is WhileNode -> node.children.forEach { processNode(it) }
             is OperatorNode -> checkOperator(node.data.operator, node.children)
+            is AssignNode -> checkAssignment(node)
             is CallNode -> checkCall(node)
             is ReadNode -> checkRead(node)
             is WriteNode -> checkWrite(node)
@@ -143,8 +137,6 @@ class SemanticAnalyzer {
     private fun resolveRecordType(node: ASTreeNode): Type {
 //        println("[debug] record type:\n${node.toTreeString()}")
 
-//        val recordScope = SymbolTable(currentScope)
-//        enterScope(recordScope)
         enterBlankScope()
 
         // TODO:bug
@@ -396,7 +388,6 @@ class SemanticAnalyzer {
             }
             is IdentifierNode -> {
                 val entry = currentScope.lookup(data.identifier)
-//                entry?.type ?: Type.ErrorType.also { addError("Undefined symbol: ${data.identifier}", node) }
                 when (entry?.type) {
                     is Type.ArrayType -> entry.type.elementType
                     is Type.RecordType -> {
@@ -445,6 +436,8 @@ class SemanticAnalyzer {
     }
 
     private fun checkCall(node: ASTreeNode) {
+        println("[debug] check call:\n${node.toTreeString()}")
+
         val procNameNode = node.children.firstOrNull() ?: return
         val procName = (procNameNode.data as? IdentifierNode)?.identifier ?: return
 
@@ -481,14 +474,32 @@ class SemanticAnalyzer {
 
     private fun checkRead(node: ASTreeNode) {
         println("[debug] check read:\n${node.toTreeString()}")
+
+        val readIdentifierType = resolveLValueType(node.children.first())
+
+        if (readIdentifierType == Type.ErrorType) {
+            addError("READ() needs legal id, found ${node.children.first().data}", node.children.first())
+        }
     }
 
     private fun checkWrite(node: ASTreeNode) {
         println("[debug] check write:\n${node.toTreeString()}")
+
+        val writeExprType = resolveExprType(node.children.first())
+
+        if (writeExprType == Type.ErrorType) {
+            addError("WRITE() needs legal expr, found ${node.children.first().toTreeString()}", node.children.first())
+        }
     }
 
     private fun checkReturn(node: ASTreeNode) {
         println("[debug] check return:\n${node.toTreeString()}")
+
+        val returnExprType = resolveExprType(node.children.first())
+
+        if (returnExprType == Type.ErrorType) {
+            addError("RETURN() needs legal expr, found ${node.children.first().toTreeString()}", node.children.first())
+        }
     }
 }
 
