@@ -1,5 +1,5 @@
 # SNL-Compiler
-用 rust 编写的 SNL 编译器，用于将 SNL 代码编译为 MIPS 程序。
+用 kotlin 编写的 SNL 编译器，用于将 SNL 代码编译为 MIPS 程序。
 
 ## SNL-Compiler 架构
 主要包含以下组件：
